@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hartren Assistant (surface=assistant)</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./src/assistant.ts"></script>
+  </head>
+  <body>
+    <div class="guest assistant" data-testid="guest-assistant">
+      <div class="guest-head" id="drag-handle" data-testid="drag-handle" title="Drag to move">
+        <h2>Assistant</h2>
+        <span class="small">⠿ drag</span>
+      </div>
+      <div class="guest-body">
+        <div class="row">
+          <span class="pill" id="report-state" data-testid="assistant-report-state">Report: waiting for updates</span>
+          <span class="pill" id="transport" data-testid="assistant-transport">Host relay</span>
+        </div>
+        <span class="pill" id="token-status" data-testid="assistant-token">Asking host for token…</span>
+        <div class="row">
+          <button type="button" id="get-status" data-testid="get-status">Get report status</button>
+        </div>
+        <div class="row">
+          <input id="finding-text" data-testid="finding-text" value="Small nodule in the right lower lobe, 6 mm." aria-label="Finding to insert" />
+          <button type="button" id="insert-finding" data-testid="insert-finding">Insert into Findings</button>
+        </div>
+        <p id="tool-result" data-testid="tool-result" class="muted">Tool calls go to the Reporting frame.</p>
+        <div class="row small muted">
+          Size
+          <button type="button" data-size="320x330">Default</button>
+          <button type="button" data-size="420x420">Large</button>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

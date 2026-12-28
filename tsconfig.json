@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowImportingTsExtensions": true,
+    "lib": [
+      "ES2022",
+      "DOM"
+    ]
+  },
+  "include": [
+    "viewer-adapter-mock/src/**/*.ts",
+    "inline-react/src/**/*.ts",
+    "iframe/src/**/*.ts",
+    "headless-host/src/**/*.ts",
+    "server-only-derive/src/**/*.ts",
+    "external-image-ai/src/**/*.ts",
+    "test/**/*.ts"
+  ]
+}

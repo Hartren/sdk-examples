@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+*.log
+
+# Local Vite overrides (may contain a token)
+.env.local
+.env.*.local

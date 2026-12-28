@@ -1,0 +1,130 @@
+{
+  "schemaVersion": "1.0",
+  "studyInstanceUid": "2.25.236059764273998404815401744758997311444",
+  "idempotencyKey": "synthetic-image-ai-current-0793a70c41a96553b0939e141767b2da",
+  "timepoint": "current",
+  "source": "ExternalAi",
+  "provenance": {
+    "modelName": "synthetic-phantom",
+    "modelVersion": "0.1.0",
+    "source": "ExternalAi",
+    "producer": "synthetic-image-ai"
+  },
+  "disclaimer": "Research demonstration. Not for diagnosis or clinical use.",
+  "candidates": [
+    {
+      "candidateId": "current-L1",
+      "tracking": {
+        "trackingId": "L1",
+        "timepoint": "current",
+        "trackingUniqueIdentifier": "2.25.212747033450547524922442757472437113799"
+      },
+      "provenance": {
+        "modelName": "synthetic-phantom",
+        "modelVersion": "0.1.0",
+        "source": "ExternalAi",
+        "producer": "synthetic-image-ai"
+      },
+      "review": {
+        "state": "pending"
+      },
+      "measurements": [
+        {
+          "name": "Long Axis",
+          "value": 12.083046,
+          "unit": "mm"
+        },
+        {
+          "name": "Short Axis",
+          "value": 12.083046,
+          "unit": "mm"
+        },
+        {
+          "name": "Volume",
+          "value": 554.0,
+          "unit": "mm3"
+        },
+        {
+          "name": "SUVmax",
+          "value": 5.6,
+          "unit": "{SUVbw}g/ml"
+        }
+      ],
+      "geometry": {
+        "kind": "seg",
+        "seriesInstanceUid": "2.25.139893354831194250856558449743210921278",
+        "sopInstanceUid": "2.25.304009103196591696898174311162836369839",
+        "segmentNumber": 4,
+        "trackingId": "L1",
+        "trackingUniqueIdentifier": "2.25.212747033450547524922442757472437113799"
+      },
+      "image": {
+        "studyUid": "2.25.236059764273998404815401744758997311444",
+        "seriesUid": "2.25.79458874580697244037707517709446498177",
+        "sopUid": "2.25.3926500272999509688265659284147137048",
+        "frame": 1
+      },
+      "location": {
+        "findingSite": "Lung",
+        "laterality": "Right"
+      }
+    },
+    {
+      "candidateId": "current-NEW1",
+      "tracking": {
+        "trackingId": "NEW1",
+        "timepoint": "current",
+        "trackingUniqueIdentifier": "2.25.234793211128878828251247927781394452922"
+      },
+      "provenance": {
+        "modelName": "synthetic-phantom",
+        "modelVersion": "0.1.0",
+        "source": "ExternalAi",
+        "producer": "synthetic-image-ai"
+      },
+      "review": {
+        "state": "pending"
+      },
+      "measurements": [
+        {
+          "name": "Long Axis",
+          "value": 7.615773,
+          "unit": "mm"
+        },
+        {
+          "name": "Short Axis",
+          "value": 7.615773,
+          "unit": "mm"
+        },
+        {
+          "name": "Volume",
+          "value": 158.0,
+          "unit": "mm3"
+        },
+        {
+          "name": "SUVmax",
+          "value": 4.1,
+          "unit": "{SUVbw}g/ml"
+        }
+      ],
+      "geometry": {
+        "kind": "seg",
+        "seriesInstanceUid": "2.25.139893354831194250856558449743210921278",
+        "sopInstanceUid": "2.25.304009103196591696898174311162836369839",
+        "segmentNumber": 5,
+        "trackingId": "NEW1",
+        "trackingUniqueIdentifier": "2.25.234793211128878828251247927781394452922"
+      },
+      "image": {
+        "studyUid": "2.25.236059764273998404815401744758997311444",
+        "seriesUid": "2.25.79458874580697244037707517709446498177",
+        "sopUid": "2.25.228218787604164817211076417107661159264",
+        "frame": 1
+      },
+      "location": {
+        "findingSite": "Lung",
+        "laterality": "Left"
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "name": "@hartren/sdk-examples",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runnable host examples for the Hartren Reporting and Assistant SDK.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.app.json",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "example:derive": "node --experimental-strip-types server-only-derive/src/derive.ts --mock",
+    "example:inline-generate": "node --experimental-strip-types headless-host/src/runDemo.ts",
+    "example:iframe": "node --experimental-strip-types iframe/src/runDemo.ts",
+    "example:external-ai": "node --experimental-strip-types external-image-ai/src/push-candidates.ts --mock",
+    "dev": "vite",
+    "build": "tsc --noEmit -p tsconfig.app.json && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@hartren/auth": "^0.3.2",
+    "@hartren/reporting-ui": "^0.4.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.6.3",
+    "vite": "^6.4.6"
+  }
+}

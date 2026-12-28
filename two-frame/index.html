@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hartren two-frame embed: floating Assistant</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./src/host.ts"></script>
+  </head>
+  <body>
+    <div class="host">
+      <div class="host-bar">
+        <h1>Two-frame embed</h1>
+        <button type="button" id="toggle-assistant" data-testid="toggle-assistant">Close Assistant</button>
+        <button type="button" id="reload-assistant" data-testid="reload-assistant">Reload Assistant</button>
+        <button type="button" id="reload-reporting" data-testid="reload-reporting">Reload Reporting</button>
+        <label><input type="checkbox" id="use-channel" checked data-testid="use-channel" /> Direct MessageChannel</label>
+        <button type="button" id="foreign-token" data-testid="foreign-token">Token request from another window</button>
+        <span class="pill" id="status-reporting" data-testid="status-reporting">Reporting: connecting</span>
+        <span class="pill" id="status-assistant" data-testid="status-assistant">Assistant: connecting</span>
+        <span class="pill" id="status-transport" data-testid="status-transport">Transport: waiting for both frames</span>
+        <span class="pill" id="status-shield" data-testid="status-shield">Drag shield: off</span>
+      </div>
+      <p class="benefits">
+        Reporting (<code>surface=reporting</code>) and Assistant (<code>surface=assistant</code>) run in separate iframes.
+        Each frame is isolated from the host page and from the other frame, and the floating Assistant can be dragged
+        anywhere over the viewer, outside the Reporting iframe. Drag it by its dark header.
+      </p>
+      <div class="stage" id="stage" data-testid="stage">
+        <div class="viewer" aria-label="Host viewer">
+          <span class="viewer-label">HOST VIEWER (mock)</span>
+          <svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+            <ellipse cx="150" cy="210" rx="80" ry="120" fill="#1d2633" stroke="#3b475a" />
+            <ellipse cx="255" cy="210" rx="80" ry="120" fill="#1d2633" stroke="#3b475a" />
+            <rect x="190" y="90" width="22" height="230" rx="10" fill="#2a3546" />
+            <circle cx="130" cy="250" r="9" fill="none" stroke="#f2c14e" stroke-width="2" />
+          </svg>
+        </div>
+        <div class="reporting-wrap">
+          <div class="frame-label">iframe · surface=reporting</div>
+          <iframe id="reporting-frame" title="Hartren Reporting" data-testid="reporting-iframe"></iframe>
+        </div>
+        <div class="assistant-wrap" id="assistant-wrap" data-testid="assistant-wrap">
+          <iframe id="assistant-frame" title="Hartren Assistant" allow="microphone" data-testid="assistant-iframe"></iframe>
+        </div>
+      </div>
+      <div class="log-panel">
+        <div class="log-head">
+          <span>Two-frame message log</span>
+          <button type="button" id="clear-log">Clear</button>
+        </div>
+        <ol class="log" id="log" data-testid="two-frame-log"></ol>
+      </div>
+    </div>
+  </body>
+</html>

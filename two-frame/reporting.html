@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hartren Reporting (surface=reporting)</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./src/reporting.ts"></script>
+  </head>
+  <body>
+    <div class="guest reporting" data-testid="guest-reporting">
+      <div class="guest-head">
+        <h2>Reporting</h2>
+        <span class="pill" id="transport" data-testid="reporting-transport">Host relay</span>
+      </div>
+      <div class="guest-body">
+        <div class="row">
+          <span class="pill" id="report-status" data-testid="report-status"></span>
+          <span class="pill" id="token-status" data-testid="reporting-token">Asking host for token…</span>
+        </div>
+        <label class="small muted" for="findings">Findings</label>
+        <textarea id="findings" data-testid="findings">Lungs are clear. No pleural effusion.</textarea>
+        <div class="row">
+          <button type="button" id="save-draft" data-testid="save-draft">Save preliminary</button>
+          <button type="button" id="sign-report" data-testid="sign-report">Sign</button>
+        </div>
+        <div class="small muted">Calls from the Assistant frame</div>
+        <ul class="calls" id="calls" data-testid="reporting-calls"></ul>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,46 @@
+:root { color-scheme: light; --bg: #f4f6f9; --panel: #fff; --border: #d6dae0; --muted: #5b6675; --accent: #0b6bcb; --ok: #137a3a; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: #1c2430; font-size: 14px; }
+button { font: inherit; border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+.pill { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; font-size: 12px; color: var(--muted); background: var(--panel); }
+.pill.ok { color: var(--ok); border-color: #9fd3b1; background: #eefaf2; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+
+/* Host page */
+.host { display: flex; flex-direction: column; height: 100vh; }
+.host-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.host-bar h1 { font-size: 15px; margin: 0 6px 0 0; }
+.host-bar label { font-size: 12px; display: inline-flex; gap: 4px; align-items: center; }
+.benefits { margin: 0; padding: 6px 12px; font-size: 12px; color: var(--muted); background: #eef3fa; border-bottom: 1px solid var(--border); }
+.stage { position: relative; flex: 1; min-height: 380px; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 42%); gap: 10px; padding: 10px; }
+.viewer { position: relative; border-radius: 10px; overflow: hidden; background: radial-gradient(circle at 50% 45%, #2b3442, #0c1016 70%); color: #c9d3e0; }
+.viewer .viewer-label { position: absolute; top: 10px; left: 12px; font-size: 12px; letter-spacing: 0.04em; }
+.viewer svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.reporting-wrap { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--panel); }
+.frame-label { padding: 4px 10px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); background: #fafbfc; }
+#reporting-frame { flex: 1; width: 100%; border: 0; }
+.assistant-wrap { position: absolute; width: 320px; height: 330px; z-index: 5; border-radius: 12px; overflow: hidden; box-shadow: 0 12px 32px rgba(10, 20, 40, 0.35); border: 1px solid #b9c3d1; background: var(--panel); }
+.assistant-wrap[hidden] { display: none; }
+#assistant-frame { width: 100%; height: 100%; border: 0; display: block; }
+.log-panel { border-top: 1px solid var(--border); background: var(--panel); max-height: 170px; display: flex; flex-direction: column; }
+.log-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 12px; font-size: 12px; color: var(--muted); }
+.log { list-style: none; margin: 0; padding: 0 12px 8px; overflow: auto; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.log li { display: flex; gap: 8px; padding: 1px 0; }
+.log time { color: var(--muted); }
+.log .kind { min-width: 70px; color: var(--accent); }
+
+/* Guest frames */
+.guest { height: 100vh; display: flex; flex-direction: column; background: var(--panel); }
+.guest-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.guest-head h2 { font-size: 14px; margin: 0; }
+.guest-body { padding: 10px; display: flex; flex-direction: column; gap: 8px; overflow: auto; flex: 1; }
+.guest textarea { width: 100%; min-height: 90px; font: inherit; resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.assistant .guest-head { cursor: grab; user-select: none; touch-action: none; background: #0f2744; color: #fff; }
+.assistant .guest-head:active { cursor: grabbing; }
+.assistant input { flex: 1; min-width: 120px; font: inherit; padding: 4px 6px; }
+#tool-result { margin: 0; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-word; }
+ul.calls { margin: 0; padding-left: 18px; font-size: 12px; }

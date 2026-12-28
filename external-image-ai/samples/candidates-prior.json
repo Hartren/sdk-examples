@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "1.0",
+  "studyInstanceUid": "2.25.102890154397925209188811880563375530769",
+  "idempotencyKey": "synthetic-image-ai-prior-eb6ee4a4005053d8250b7e681f77ec75",
+  "timepoint": "prior",
+  "source": "ExternalAi",
+  "provenance": {
+    "modelName": "synthetic-phantom",
+    "modelVersion": "0.1.0",
+    "source": "ExternalAi",
+    "producer": "synthetic-image-ai"
+  },
+  "disclaimer": "Research demonstration. Not for diagnosis or clinical use.",
+  "candidates": [
+    {
+      "candidateId": "prior-L1",
+      "tracking": {
+        "trackingId": "L1",
+        "timepoint": "prior",
+        "trackingUniqueIdentifier": "2.25.212747033450547524922442757472437113799"
+      },
+      "provenance": {
+        "modelName": "synthetic-phantom",
+        "modelVersion": "0.1.0",
+        "source": "ExternalAi",
+        "producer": "synthetic-image-ai"
+      },
+      "review": {
+        "state": "pending"
+      },
+      "measurements": [
+        {
+          "name": "Long Axis",
+          "value": 7.615773,
+          "unit": "mm"
+        },
+        {
+          "name": "Short Axis",
+          "value": 7.615773,
+          "unit": "mm"
+        },
+        {
+          "name": "Volume",
+          "value": 174.0,
+          "unit": "mm3"
+        },
+        {
+          "name": "SUVmax",
+          "value": 3.2,
+          "unit": "{SUVbw}g/ml"
+        }
+      ],
+      "geometry": {
+        "kind": "seg",
+        "seriesInstanceUid": "2.25.313388555039266105671694766556864732278",
+        "sopInstanceUid": "2.25.146171735819664419198402331190208308507",
+        "segmentNumber": 4,
+        "trackingId": "L1",
+        "trackingUniqueIdentifier": "2.25.212747033450547524922442757472437113799"
+      },
+      "image": {
+        "studyUid": "2.25.102890154397925209188811880563375530769",
+        "seriesUid": "2.25.280116186551438854343782086535144520441",
+        "sopUid": "2.25.274656861887540830823797710054803613982",
+        "frame": 1
+      },
+      "location": {
+        "findingSite": "Lung",
+        "laterality": "Right"
+      }
+    }
+  ]
+}

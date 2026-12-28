@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hartren Reporting: Theming and Custom Branding</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; background: #f4f5f7; }
+      header { padding: 10px 16px; border-bottom: 1px solid #d6dae0; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; background: #fff; }
+      header h1 { font-size: 15px; margin: 0 8px 0 0; }
+      fieldset { border: 1px solid #d6dae0; border-radius: 8px; display: flex; gap: 8px; align-items: center; padding: 4px 10px; margin: 0; }
+      legend { font-size: 12px; color: #4f5a68; }
+      label { font-size: 13px; display: inline-flex; gap: 4px; align-items: center; }
+      hartren-reporting { flex: 1; min-height: 0; display: block; }
+      .hint { margin: 0; padding: 6px 16px; font-size: 12px; color: #4f5a68; background: #fff; border-bottom: 1px solid #d6dae0; }
+      #status { font-size: 12px; color: #4f5a68; }
+      pre { margin: 0; padding: 10px 16px; background: #1c2430; color: #f4efe6; font-size: 12px; overflow: auto; max-height: 180px; }
+    </style>
+    <!--
+      Load @hartren/reporting-ui (a version that includes theming and branding).
+      For a local checkout, bundle the package source as an ES module (the published UMD build expects React globals and is not an ES module).
+    -->
+    <script type="module">
+      import { registerHartrenReportingElement } from "https://esm.sh/@hartren/reporting-ui";
+      registerHartrenReportingElement();
+      window.dispatchEvent(new Event("hartren-example-loaded"));
+    </script>
+  </head>
+  <body>
+    <header>
+      <h1>Theming &amp; custom branding</h1>
+
+      <fieldset>
+        <legend>Theme</legend>
+        <label><input type="radio" name="theme" value="dark" checked /> dark</label>
+        <label><input type="radio" name="theme" value="light" /> light</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>theme-tokens</legend>
+        <label><input type="checkbox" id="tokens" /> Blue accent</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Branding</legend>
+        <label><input type="radio" name="brand" value="default" checked /> default</label>
+        <label><input type="radio" name="brand" value="custom" /> brand-logo + brand-name</label>
+        <label><input type="radio" name="brand" value="slot" /> slot="brand"</label>
+        <label><input type="radio" name="brand" value="hidden" /> hide-brand</label>
+      </fieldset>
+
+      <span id="status"></span>
+    </header>
+
+    <p class="hint">If the reports list appears, choose <b>New report</b> to open a report. The brand block is in the report header.</p>
+
+    <hartren-reporting
+      id="reporting"
+      base-url="https://api.example.hartren.com/api"
+      session-id="example-session"
+      theme="dark"
+      height="100%"
+    ></hartren-reporting>
+
+    <pre id="markup" aria-label="Current markup"></pre>
+
+    <script type="module">
+      const el = document.getElementById("reporting");
+      const markup = document.getElementById("markup");
+      const status = document.getElementById("status");
+
+      // A small inline SVG logo, encoded as a data: URL (png, jpeg, webp, and gif data URLs are accepted).
+      const PNG_LOGO =
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAQUlEQVR4nGNgGAWjAA3wJ/37T0s86oDh4wB0MOqAUQcMXwdQCkYdMPQdMOCJcNQBow4YtA4gF486YPA7YBSMOAAAN6El+/PrjAYAAAAASUVORK5CYII=";
+
+      const BLUE_TOKENS = {
+        accent: "#0f62fe",
+        "accent-hover": "#0043ce",
+        "accent-contrast": "#ffffff",
+        "accent-text": "#0f62fe",
+      };
+
+      function slotBrand() {
+        const span = document.createElement("span");
+        span.setAttribute("slot", "brand");
+        span.style.cssText = "display:flex;align-items:center;gap:8px;font-weight:600";
+        const dot = document.createElement("span");
+        dot.style.cssText = "width:22px;height:22px;border-radius:50%;background:#0f62fe;display:inline-block";
+        span.append(dot, document.createTextNode("Example Clinic"));
+        return span;
+      }
+
+      function update() {
+        const theme = document.querySelector('input[name="theme"]:checked').value;
+        const brand = document.querySelector('input[name="brand"]:checked').value;
+        const useTokens = document.getElementById("tokens").checked;
+
+        el.setAttribute("theme", theme);
+
+        // JS property form of theme-tokens. Keys without "--" get the --hartren- prefix.
+        el.themeTokens = useTokens ? BLUE_TOKENS : undefined;
+
+        for (const attr of ["brand-logo", "brand-name", "hide-brand"]) el.removeAttribute(attr);
+        for (const child of [...el.querySelectorAll('[slot="brand"]')]) child.remove();
+
+        if (brand === "custom") {
+          el.setAttribute("brand-logo", PNG_LOGO);
+          el.setAttribute("brand-name", "Example Clinic");
+        } else if (brand === "slot") {
+          el.appendChild(slotBrand());
+        } else if (brand === "hidden") {
+          el.setAttribute("hide-brand", "");
+        }
+
+        const attrs = [...el.attributes]
+          .filter((a) => a.name !== "id" && a.name !== "data-theme")
+          .map((a) => a.name + (a.value ? '="' + a.value + '"' : ""))
+          .join(" ");
+        const slot = brand === "slot" ? '\n  <span slot="brand">Example Clinic</span>\n' : "";
+        markup.textContent =
+          "<hartren-reporting " + attrs + (slot ? ">" + slot + "</hartren-reporting>" : "></hartren-reporting>") +
+          (useTokens ? "\n\nel.themeTokens = " + JSON.stringify(BLUE_TOKENS, null, 2) + ";" : "");
+      }
+      update();
+      document.querySelector("header").addEventListener("change", update);
+      window.addEventListener("hartren-example-loaded", () => {
+        status.textContent = customElements.get("hartren-reporting") ? "" : "Custom element not registered";
+        update();
+      });
+      update();
+    </script>
+  </body>
+</html>

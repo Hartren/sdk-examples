@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 420 135"
+     width="420"
+     height="135"
+     role="img"
+     aria-label="Hartren">
+  <!-- Horizontal header lockup: mark + word. Use when you add the word next to the 135 slot. -->
+  <g fill="none" stroke="#E8E4DC" stroke-width="7" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M18 46 V18 H46"/>
+    <path d="M89 18 H117 V46"/>
+    <path d="M18 89 V117 H46"/>
+    <path d="M89 117 H117 V89"/>
+  </g>
+  <rect x="62" y="32" width="7" height="71" fill="#C4A574"/>
+  <text x="148" y="86"
+        font-family="Inter, system-ui, Helvetica, Arial, sans-serif"
+        font-size="52"
+        font-weight="500"
+        letter-spacing="-0.5"
+        fill="#E8E4DC">Hartren</text>
+</svg>
