@@ -360,12 +360,20 @@ export async function buildTid1500(report: SampleReport, opts: BuildOptions = {}
       } else if (m.location) {
         children.push({ kind: "text", rel: "CONTAINS", concept: ["121106", "DCM", "Comment"], text: m.name + " (" + m.location + ")" });
       }
+      // One inference source, as the API writes it: a 2D SCOORD with SELECTED FROM the source image when the
+      // measurement is on one image, otherwise SCOORD3D when a Frame of Reference UID is known, otherwise the image reference.
       const inferred: SrNode[] = [];
-      if (m.coordinates?.length) {
-        inferred.push({ kind: "scoord3d", rel: "INFERRED FROM", points: m.coordinates, frameOfReferenceUid: isValidDicomUid(meta.frameOfReferenceUid) ? meta.frameOfReferenceUid : undefined });
-      }
-      if (isValidDicomUid(m.sopUid)) {
-        inferred.push({ kind: "image", rel: "INFERRED FROM", sopClassUid: CT_IMAGE_STORAGE_SOP_CLASS, sopInstanceUid: m.sopUid!.trim(), frame: m.frame });
+      const siblings: SrNode[] = [];
+      const hasImage = isValidDicomUid(m.sopUid);
+      const frameOfReferenceUid = isValidDicomUid(meta.frameOfReferenceUid) ? meta.frameOfReferenceUid!.trim() : undefined;
+      const imageRef = (rel: string): SrNode => ({ kind: "image", rel, sopClassUid: CT_IMAGE_STORAGE_SOP_CLASS, sopInstanceUid: m.sopUid!.trim(), frame: m.frame });
+      if (m.coordinates?.length && hasImage) {
+        inferred.push({ kind: "scoord", rel: "INFERRED FROM", points: m.coordinates, children: [imageRef("SELECTED FROM")] });
+      } else if (m.coordinates?.length && frameOfReferenceUid) {
+        inferred.push({ kind: "scoord3d", rel: "INFERRED FROM", points: m.coordinates, frameOfReferenceUid });
+        if (hasImage) siblings.push(imageRef("CONTAINS"));
+      } else if (hasImage) {
+        inferred.push(imageRef("INFERRED FROM"));
       }
       const num = /-?\d+(?:[.,]\d+)?/.exec(m.value)?.[0]?.replace(",", ".");
       if (num !== undefined) {
@@ -373,6 +381,7 @@ export async function buildTid1500(report: SampleReport, opts: BuildOptions = {}
       } else {
         children.push({ kind: "text", rel: "CONTAINS", concept: ["121106", "DCM", "Comment"], text: m.value ? m.name + ": " + m.value + " " + m.unit : m.name, children: inferred });
       }
+      children.push(...siblings);
       groups.push({ kind: "container", rel: "CONTAINS", concept: ["125007", "DCM", "Measurement Group"], children });
     }
     content.push({ kind: "container", rel: "CONTAINS", concept: ["126010", "DCM", "Imaging Measurements"], children: groups });
@@ -440,6 +449,8 @@ function treeOf(title: readonly [string, string, string], content: SrNode[]): Sr
         return { label: n.concept[2], kind: "NUM", value: n.value + " " + n.unit[2], children: n.children?.map(conv) };
       case "image":
         return { label: "Image reference", kind: "IMAGE", value: n.sopInstanceUid + (n.frame ? " (frame " + n.frame + ")" : "") };
+      case "scoord":
+        return { label: "Coordinates", kind: "SCOORD", value: n.points.map((p) => "(" + p.slice(0, 2).join(", ") + ")").join(" → "), children: n.children?.map(conv) };
       case "scoord3d":
         return { label: "Coordinates", kind: "SCOORD3D", value: n.points.map((p) => "(" + p.join(", ") + ")").join(" → ") };
     }

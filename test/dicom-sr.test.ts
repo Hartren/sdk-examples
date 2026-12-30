@@ -268,7 +268,7 @@ test("mock export writes free-text findings as Comment, and import reads them as
   assert.equal(parsed.measurements.length, 3);
 });
 
-test("an earlier Hartren export with the 2.25 Device Observer UID still reads Comment findings", async () => {
+test("the bundled earlier sample and the current mock export read the same findings", async () => {
   const built = await buildTid1500(SAMPLE_CHEST_CT_REPORT, { deterministicIds: true, now: fixed });
   const earlier = parseDicomSrBuffer(readFileSync(new URL("../public/samples/tid1500-measurement-report.dcm", import.meta.url)));
   const current = parseDicomSrBuffer(built.bytes);
@@ -328,4 +328,60 @@ test("comments from another producer are not read as findings", () => {
     parseDicomSrBuffer(file("2.25.167005870502236183675450677396692496664")).findings.map((f) => f.text),
     ["Comment text 2.25.167005870502236183675450677396692496664"],
   );
+});
+
+test("mock export writes one inference source: 2D SCOORD with SELECTED FROM the source image", async () => {
+  const built = await buildTid1500(SAMPLE_CHEST_CT_REPORT, { deterministicIds: true, now: fixed });
+  const ds = parseDicomBuffer(built.bytes) as Record<string, unknown>;
+  const groups: Record<string, unknown>[] = [];
+  const walk = (nodes: unknown) => {
+    for (const n of (Array.isArray(nodes) ? nodes : []) as Record<string, unknown>[]) {
+      const concept = (n.ConceptNameCodeSequence as Record<string, unknown>[] | undefined)?.[0]?.CodeValue;
+      if (n.ValueType === "CONTAINER" && concept === "125007") groups.push(n);
+      walk(n.ContentSequence);
+    }
+  };
+  walk(ds.ContentSequence);
+  assert.equal(groups.length, 3);
+  const sources = groups.map((g) =>
+    ((g.ContentSequence as Record<string, unknown>[]) ?? [])
+      .flatMap((n) => [n, ...(((n.ContentSequence as Record<string, unknown>[]) ?? []).filter((c) => c.RelationshipType === "INFERRED FROM"))])
+      .filter((n) => n.RelationshipType === "INFERRED FROM"),
+  );
+  // M1 has coordinates and a source image: one 2D SCOORD whose child selects that image.
+  assert.equal(sources[0].length, 1);
+  assert.equal(sources[0][0].ValueType, "SCOORD");
+  const selected = (sources[0][0].ContentSequence as Record<string, unknown>[]) ?? [];
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0].RelationshipType, "SELECTED FROM");
+  assert.equal(selected[0].ValueType, "IMAGE");
+  // M2 and M3 have a source image and no coordinates: the image reference alone.
+  for (const s of sources.slice(1)) {
+    assert.equal(s.length, 1);
+    assert.equal(s[0].ValueType, "IMAGE");
+  }
+  const parsed = parseDicomSrBuffer(built.bytes);
+  assert.equal(parsed.measurements.length, 3);
+  assert.ok(parsed.measurements.every((m) => !!m.sopUid), "parser reads the source image through the 2D SCOORD");
+});
+
+test("mock export writes SCOORD3D when there is no source image and a Frame of Reference UID is known", async () => {
+  const items = SAMPLE_CHEST_CT_REPORT.items.map((i) => {
+    if (i.itemID !== "m-rul-nodule") return i;
+    const text = JSON.parse(i.itemText);
+    delete text.sopUid;
+    return { ...i, itemText: JSON.stringify(text) };
+  });
+  const built = await buildTid1500({ ...SAMPLE_CHEST_CT_REPORT, items }, { deterministicIds: true, now: fixed, metadata: { frameOfReferenceUid: "1.2.826.0.1.3680043.2.1125.1" } });
+  const ds = parseDicomBuffer(built.bytes) as Record<string, unknown>;
+  const types: string[] = [];
+  const walk = (nodes: unknown) => {
+    for (const n of (Array.isArray(nodes) ? nodes : []) as Record<string, unknown>[]) {
+      if (n.RelationshipType === "INFERRED FROM") types.push(String(n.ValueType));
+      walk(n.ContentSequence);
+    }
+  };
+  walk(ds.ContentSequence);
+  assert.deepEqual(types, ["SCOORD3D", "IMAGE", "IMAGE"]);
+  assert.equal(parseDicomSrBuffer(built.bytes).measurements.length, 3);
 });

@@ -39,7 +39,8 @@ export type SrNode =
   | { kind: "pname"; rel: string; concept: Code; name: string }
   | { kind: "num"; rel: string; concept: Code; value: string; unit: Code; children?: SrNode[] }
   | { kind: "image"; rel: string; sopClassUid: string; sopInstanceUid: string; frame?: number }
-  | { kind: "scoord3d"; rel: string; points: readonly (readonly number[])[]; frameOfReferenceUid?: string };
+  | { kind: "scoord3d"; rel: string; points: readonly (readonly number[])[]; frameOfReferenceUid?: string }
+  | { kind: "scoord"; rel: string; points: readonly (readonly number[])[]; children?: SrNode[] };
 
 interface El {
   group: number;
@@ -158,6 +159,18 @@ function encodeNode(node: SrNode): El[] {
         ...(node.frame && node.frame > 0 ? [str(0x0008, 0x1160, "IS", String(node.frame))] : []),
       ];
       return [str(0x0040, 0xa040, "CS", "IMAGE"), seq(0x0008, 0x1199, [ref]), rel];
+    }
+    case "scoord": {
+      const floats = new Uint8Array(node.points.length * 2 * 4);
+      const view = new DataView(floats.buffer);
+      node.points.forEach((p, i) => p.slice(0, 2).forEach((v, j) => view.setFloat32((i * 2 + j) * 4, v, true)));
+      return [
+        str(0x0040, 0xa040, "CS", "SCOORD"),
+        str(0x0070, 0x0023, "CS", node.points.length === 1 ? "POINT" : "POLYLINE"),
+        { group: 0x0070, element: 0x0022, vr: "OF", value: floats },
+        rel,
+        ...children(node.children),
+      ];
     }
     case "scoord3d": {
       const floats = new Uint8Array(node.points.length * 3 * 4);
