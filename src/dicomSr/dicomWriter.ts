@@ -7,7 +7,9 @@
  * observation context (person and device observer), an Image Library, Measurement Groups with
  * tracking identifiers and linked findings, and Qualitative Evaluations with the report text.
  *
- * Every identifier here is synthetic. UIDs use the 2.25.<uuid> form (DICOM PS3.5 Annex B.2).
+ * Every identifier here is synthetic. The UIDs Hartren generates use the registered Hartren OID root
+ * 1.3.6.1.4.1.68283: 1.3.6.1.4.1.68283.1.1 (Implementation Class UID), 1.3.6.1.4.1.68283.1.2 (Device Observer UID),
+ * 1.3.6.1.4.1.68283.1.3.N (SR SOP Instance and Series Instance UIDs) and 1.3.6.1.4.1.68283.1.4.N (Tracking UIDs).
  */
 
 export const EXPLICIT_VR_LITTLE_ENDIAN = "1.2.840.10008.1.2.1";
@@ -15,8 +17,12 @@ export const COMPREHENSIVE_3D_SR_SOP_CLASS = "1.2.840.10008.5.1.4.1.1.88.34";
 export const BASIC_TEXT_SR_SOP_CLASS = "1.2.840.10008.5.1.4.1.1.88.11";
 export const CT_IMAGE_STORAGE_SOP_CLASS = "1.2.840.10008.5.1.4.1.1.2";
 
-export const IMPLEMENTATION_CLASS_UID = "2.25.248914056235147539249431297630512183101";
-export const DEVICE_OBSERVER_UID = "2.25.167005870502236183675450677396692496664";
+/** Registered Hartren OID root (IANA Private Enterprise Number 68283). */
+export const HARTREN_OID_ROOT = "1.3.6.1.4.1.68283";
+export const IMPLEMENTATION_CLASS_UID = HARTREN_OID_ROOT + ".1.1";
+export const DEVICE_OBSERVER_UID = HARTREN_OID_ROOT + ".1.2";
+/** Device Observer UID written by Hartren exports before the registered root. Import still recognizes it. */
+export const EARLIER_DEVICE_OBSERVER_UID = "2.25.167005870502236183675450677396692496664";
 export const IMPLEMENTATION_VERSION_NAME = "HARTREN_SR_1";
 export const MANUFACTURER = "Hartren";
 export const MANUFACTURER_MODEL_NAME = "Hartren Reporting";
@@ -236,7 +242,8 @@ export function writeSrFile(h: SrFileHeader): Uint8Array {
     seq(0x0040, 0xa043, [codeItem(h.title)]),
     str(0x0040, 0xa050, "CS", "SEPARATE"),
     str(0x0040, 0xa491, "CS", h.signed ? "COMPLETE" : "PARTIAL"),
-    str(0x0040, 0xa493, "CS", h.signed ? "VERIFIED" : "UNVERIFIED"),
+    // Signed exports stay COMPLETE but UNVERIFIED: VERIFIED needs a verifying observer and organization, which is not recorded.
+    str(0x0040, 0xa493, "CS", "UNVERIFIED"),
     seq(0x0040, 0xa504, [[str(0x0008, 0x0105, "CS", "DCMR"), str(0x0040, 0xdb00, "CS", h.templateId)]]),
     seq(0x0040, 0xa730, h.content.map(encodeNode)),
   ];
@@ -253,23 +260,29 @@ export function isValidDicomUid(uid: string | undefined | null): boolean {
   return u.length > 0 && u.length <= 64 && /^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))*$/.test(u);
 }
 
-/** 2.25.<decimal 128-bit> UID from 16 bytes. */
-function uidFromBytes(bytes: Uint8Array): string {
+/** 1.3.6.1.4.1.68283.1.<arc>.<decimal 128-bit> UID from 16 bytes. N has no leading zero. */
+function uidFromBytes(bytes: Uint8Array, arc: "3" | "4"): string {
   let n = 0n;
   for (const b of bytes) n = (n << 8n) | BigInt(b);
-  return "2.25." + n.toString(10);
+  return HARTREN_OID_ROOT + ".1." + arc + "." + n.toString(10);
 }
 
+/** New random SR SOP Instance or Series Instance UID: 1.3.6.1.4.1.68283.1.3.N. */
 export function randomUid(): string {
   const b = new Uint8Array(16);
   crypto.getRandomValues(b);
-  return uidFromBytes(b);
+  return uidFromBytes(b, "3");
 }
 
-/** Deterministic 2.25.* UID from a key (SHA-256, first 16 bytes). Used for stable sample fixtures. */
+/** Deterministic instance UID from a key (SHA-256, first 16 bytes): 1.3.6.1.4.1.68283.1.3.N. Used for stable sample fixtures. */
 export async function deterministicUid(key: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(key)));
-  return uidFromBytes(digest.slice(0, 16));
+  return uidFromBytes(digest.slice(0, 16), "3");
+}
+
+async function deterministicUidOnArc(key: string, arc: "3" | "4"): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(key)));
+  return uidFromBytes(digest.slice(0, 16), arc);
 }
 
 /**
@@ -278,5 +291,5 @@ export async function deterministicUid(key: string): Promise<string> {
  */
 export function deterministicTrackingUid(reportId: string, measurementId: string, index: number): Promise<string> {
   const key = measurementId.trim() ? measurementId.trim() : "#" + index;
-  return deterministicUid("hartren-dicom-sr-tracking|" + reportId.trim() + "|" + key);
+  return deterministicUidOnArc("hartren-dicom-sr-tracking|" + reportId.trim() + "|" + key, "4");
 }

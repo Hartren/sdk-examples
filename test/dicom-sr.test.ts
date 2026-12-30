@@ -240,3 +240,92 @@ test("sizes are read in the ways people write them", () => {
   assert.deepEqual(sizesInMm("1.24 cm, 15 millimeters, 15-mm, 8,5 mm, 2 centimetres"), [12.4, 15, 15, 8.5, 20]);
   assert.deepEqual(sizesInMm("Follow-up in 6-12 months, image 42."), []);
 });
+
+test("mock export uses the registered Hartren OID root and writes signed reports as COMPLETE, UNVERIFIED", async () => {
+  const built = await buildTid1500({ ...SAMPLE_CHEST_CT_REPORT, signed: true }, { deterministicIds: true, now: fixed });
+  const ds = parseDicomBuffer(built.bytes);
+  const text = Buffer.from(built.bytes).toString("latin1");
+  assert.ok(text.includes("1.3.6.1.4.1.68283.1.1"), "Implementation Class UID");
+  assert.ok(text.includes("1.3.6.1.4.1.68283.1.2"), "Device Observer UID");
+  assert.match(String(ds.SOPInstanceUID), /^1\.3\.6\.1\.4\.1\.68283\.1\.3\.[1-9][0-9]*$/);
+  assert.match(String(ds.SeriesInstanceUID), /^1\.3\.6\.1\.4\.1\.68283\.1\.3\.[1-9][0-9]*$/);
+  assert.ok(!text.includes("2.25.167005870502236183675450677396692496664"), "earlier Device Observer UID is not written");
+  assert.match(text, /COMPLETE/);
+  assert.match(text, /UNVERIFIED/);
+  assert.doesNotMatch(text, /PARTIAL/);
+  assert.equal(text.split("UNVERIFIED").join("").includes("VERIFIED"), false, "signed export is not VERIFIED");
+  const tracking = text.match(/1\.3\.6\.1\.4\.1\.68283\.1\.4\.[1-9][0-9]*/g) ?? [];
+  assert.ok(tracking.length >= 3, "derived Tracking UIDs use the .1.4 arc");
+  for (const uid of [String(ds.SOPInstanceUID), String(ds.SeriesInstanceUID), ...tracking]) assert.ok(uid.length <= 64);
+});
+
+test("mock export writes free-text findings as Comment, and import reads them as findings", async () => {
+  const built = await buildTid1500(SAMPLE_CHEST_CT_REPORT, { deterministicIds: true, now: fixed });
+  const text = Buffer.from(built.bytes).toString("latin1");
+  const parsed = parseDicomSrBuffer(built.bytes);
+  assert.ok(parsed.findings.some((f) => f.text.includes("Solid right upper lobe pulmonary nodule")));
+  assert.ok(parsed.sections.some((s) => s.heading === "Finding"));
+  assert.equal(parsed.measurements.length, 3);
+});
+
+test("an earlier Hartren export with the 2.25 Device Observer UID still reads Comment findings", async () => {
+  const built = await buildTid1500(SAMPLE_CHEST_CT_REPORT, { deterministicIds: true, now: fixed });
+  const earlier = parseDicomSrBuffer(readFileSync(new URL("../public/samples/tid1500-measurement-report.dcm", import.meta.url)));
+  const current = parseDicomSrBuffer(built.bytes);
+  assert.deepEqual(earlier.findings.map((f) => f.text), current.findings.map((f) => f.text));
+});
+
+test("comments from another producer are not read as findings", () => {
+  const group = (observer: string): SrNode => ({
+    kind: "container",
+    rel: "CONTAINS",
+    concept: ["126010", "DCM", "Imaging Measurements"],
+    children: [
+      {
+        kind: "container",
+        rel: "CONTAINS",
+        concept: ["125007", "DCM", "Measurement Group"],
+        children: [
+          { kind: "text", rel: "HAS OBS CONTEXT", concept: ["112039", "DCM", "Tracking Identifier"], text: "L1" },
+          { kind: "text", rel: "CONTAINS", concept: ["121106", "DCM", "Comment"], text: "Comment text " + observer },
+          {
+            kind: "num",
+            rel: "CONTAINS",
+            concept: ["121206", "DCM", "Distance"],
+            value: "12",
+            unit: ["mm", "UCUM", "mm"],
+          },
+        ],
+      },
+    ],
+  });
+  const file = (observer: string) =>
+    writeSrFile({
+      sopClassUid: COMPREHENSIVE_3D_SR_SOP_CLASS,
+      sopInstanceUid: "1.2.3.4.5.6",
+      seriesInstanceUid: "1.2.3.4.5.7",
+      studyInstanceUid: "1.2.3.4.5.8",
+      studyDate: "20261201",
+      studyTime: "100000",
+      accessionNumber: "",
+      studyDescription: "",
+      seriesDescription: "",
+      patientName: "",
+      patientId: "",
+      signed: false,
+      templateId: "1500",
+      title: ["126000", "DCM", "Imaging Measurement Report"],
+      content: [
+        { kind: "uidref", rel: "HAS OBS CONTEXT", concept: ["121012", "DCM", "Device Observer UID"], uid: observer },
+        group(observer),
+      ],
+    });
+  assert.deepEqual(parseDicomSrBuffer(file("1.2.3.4.5")).findings.map((f) => f.text), []);
+  assert.deepEqual(parseDicomSrBuffer(file("1.3.6.1.4.1.68283.1.2")).findings.map((f) => f.text), [
+    "Comment text 1.3.6.1.4.1.68283.1.2",
+  ]);
+  assert.deepEqual(
+    parseDicomSrBuffer(file("2.25.167005870502236183675450677396692496664")).findings.map((f) => f.text),
+    ["Comment text 2.25.167005870502236183675450677396692496664"],
+  );
+});

@@ -283,7 +283,7 @@ export interface BuildOptions {
   metadata?: ExportMetadata;
   /** Fixed timestamp for deterministic sample files. */
   now?: Date;
-  /** Deterministic SOP/Series UIDs (sample fixtures). Otherwise random 2.25.* UIDs like the API. */
+  /** Deterministic SOP/Series UIDs (sample fixtures). Otherwise random 1.3.6.1.4.1.68283.1.3.N UIDs like the API. */
   deterministicIds?: boolean;
 }
 
@@ -356,9 +356,9 @@ export async function buildTid1500(report: SampleReport, opts: BuildOptions = {}
       const linked = findingByMeasurement.get(item.itemID);
       if (linked && linked.trim()) {
         linkCount += 1;
-        children.push({ kind: "text", rel: "CONTAINS", concept: ["121071", "DCM", "Finding"], text: linked.trim() });
+        children.push({ kind: "text", rel: "CONTAINS", concept: ["121106", "DCM", "Comment"], text: linked.trim() });
       } else if (m.location) {
-        children.push({ kind: "text", rel: "CONTAINS", concept: ["121071", "DCM", "Finding"], text: m.name + " (" + m.location + ")" });
+        children.push({ kind: "text", rel: "CONTAINS", concept: ["121106", "DCM", "Comment"], text: m.name + " (" + m.location + ")" });
       }
       const inferred: SrNode[] = [];
       if (m.coordinates?.length) {
@@ -380,7 +380,7 @@ export async function buildTid1500(report: SampleReport, opts: BuildOptions = {}
 
   // Qualitative Evaluations
   const qual: SrNode[] = [];
-  for (const f of findings) if (f.itemText.trim()) qual.push({ kind: "text", rel: "CONTAINS", concept: ["121071", "DCM", "Finding"], text: f.itemText.trim() });
+  for (const f of findings) if (f.itemText.trim()) qual.push({ kind: "text", rel: "CONTAINS", concept: ["121106", "DCM", "Comment"], text: f.itemText.trim() });
   for (const f of items.filter((i) => i.itemType === "Impression")) if (f.itemText.trim()) qual.push({ kind: "text", rel: "CONTAINS", concept: ["121073", "DCM", "Impression"], text: f.itemText.trim() });
   for (const f of items.filter((i) => i.itemType === "Recommendation")) if (f.itemText.trim()) qual.push({ kind: "text", rel: "CONTAINS", concept: ["121075", "DCM", "Recommendation"], text: f.itemText.trim() });
   if (report.letterText.trim()) qual.push({ kind: "text", rel: "CONTAINS", concept: ["121070", "DCM", "Findings"], text: report.letterText.trim() });

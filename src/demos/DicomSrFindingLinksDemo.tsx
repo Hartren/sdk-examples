@@ -253,7 +253,7 @@ export function DicomSrFindingLinksDemo() {
         <section className="comp-card">
           <h3>3. DICOM SR export</h3>
           {!exported ? (
-            <p className="muted small">Export writes each linked finding into its measurement’s Measurement Group as Finding (121071, DCM).</p>
+            <p className="muted small">Export writes each linked finding into its measurement’s Measurement Group as Comment (121106, DCM).</p>
           ) : (
             <>
               <p className="small">
