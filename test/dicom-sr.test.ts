@@ -240,3 +240,211 @@ test("sizes are read in the ways people write them", () => {
   assert.deepEqual(sizesInMm("1.24 cm, 15 millimeters, 15-mm, 8,5 mm, 2 centimetres"), [12.4, 15, 15, 8.5, 20]);
   assert.deepEqual(sizesInMm("Follow-up in 6-12 months, image 42."), []);
 });
+
+test("mock export uses the registered Hartren OID root and writes signed reports as COMPLETE, UNVERIFIED", async () => {
+  const built = await buildTid1500({ ...SAMPLE_CHEST_CT_REPORT, signed: true }, { deterministicIds: true, now: fixed });
+  const ds = parseDicomBuffer(built.bytes);
+  const text = Buffer.from(built.bytes).toString("latin1");
+  assert.ok(text.includes("1.3.6.1.4.1.68283.1.1"), "Implementation Class UID");
+  assert.ok(text.includes("1.3.6.1.4.1.68283.1.2"), "Device Observer UID");
+  assert.match(String(ds.SOPInstanceUID), /^1\.3\.6\.1\.4\.1\.68283\.1\.3\.[1-9][0-9]*$/);
+  assert.match(String(ds.SeriesInstanceUID), /^1\.3\.6\.1\.4\.1\.68283\.1\.3\.[1-9][0-9]*$/);
+  assert.ok(!text.includes("2.25.167005870502236183675450677396692496664"), "earlier Device Observer UID is not written");
+  assert.match(text, /COMPLETE/);
+  assert.match(text, /UNVERIFIED/);
+  assert.doesNotMatch(text, /PARTIAL/);
+  assert.equal(text.split("UNVERIFIED").join("").includes("VERIFIED"), false, "signed export is not VERIFIED");
+  const tracking = text.match(/1\.3\.6\.1\.4\.1\.68283\.1\.4\.[1-9][0-9]*/g) ?? [];
+  assert.ok(tracking.length >= 3, "derived Tracking UIDs use the .1.4 arc");
+  for (const uid of [String(ds.SOPInstanceUID), String(ds.SeriesInstanceUID), ...tracking]) assert.ok(uid.length <= 64);
+});
+
+test("mock export writes free-text findings as Comment, and import reads them as findings", async () => {
+  const built = await buildTid1500(SAMPLE_CHEST_CT_REPORT, { deterministicIds: true, now: fixed });
+  const text = Buffer.from(built.bytes).toString("latin1");
+  const parsed = parseDicomSrBuffer(built.bytes);
+  assert.ok(parsed.findings.some((f) => f.text.includes("Solid right upper lobe pulmonary nodule")));
+  assert.ok(parsed.sections.some((s) => s.heading === "Finding"));
+  assert.equal(parsed.measurements.length, 3);
+});
+
+test("the bundled earlier sample and the current mock export read the same findings", async () => {
+  const built = await buildTid1500(SAMPLE_CHEST_CT_REPORT, { deterministicIds: true, now: fixed });
+  const earlier = parseDicomSrBuffer(readFileSync(new URL("../public/samples/tid1500-measurement-report.dcm", import.meta.url)));
+  const current = parseDicomSrBuffer(built.bytes);
+  assert.deepEqual(earlier.findings.map((f) => f.text), current.findings.map((f) => f.text));
+});
+
+test("comments from another producer are not read as findings", () => {
+  const group = (observer: string): SrNode => ({
+    kind: "container",
+    rel: "CONTAINS",
+    concept: ["126010", "DCM", "Imaging Measurements"],
+    children: [
+      {
+        kind: "container",
+        rel: "CONTAINS",
+        concept: ["125007", "DCM", "Measurement Group"],
+        children: [
+          { kind: "text", rel: "HAS OBS CONTEXT", concept: ["112039", "DCM", "Tracking Identifier"], text: "L1" },
+          { kind: "text", rel: "CONTAINS", concept: ["121106", "DCM", "Comment"], text: "Comment text " + observer },
+          {
+            kind: "num",
+            rel: "CONTAINS",
+            concept: ["121206", "DCM", "Distance"],
+            value: "12",
+            unit: ["mm", "UCUM", "mm"],
+          },
+        ],
+      },
+    ],
+  });
+  const file = (observer: string) =>
+    writeSrFile({
+      sopClassUid: COMPREHENSIVE_3D_SR_SOP_CLASS,
+      sopInstanceUid: "1.2.3.4.5.6",
+      seriesInstanceUid: "1.2.3.4.5.7",
+      studyInstanceUid: "1.2.3.4.5.8",
+      studyDate: "20261201",
+      studyTime: "100000",
+      accessionNumber: "",
+      studyDescription: "",
+      seriesDescription: "",
+      patientName: "",
+      patientId: "",
+      signed: false,
+      templateId: "1500",
+      title: ["126000", "DCM", "Imaging Measurement Report"],
+      content: [
+        { kind: "uidref", rel: "HAS OBS CONTEXT", concept: ["121012", "DCM", "Device Observer UID"], uid: observer },
+        group(observer),
+      ],
+    });
+  assert.deepEqual(parseDicomSrBuffer(file("1.2.3.4.5")).findings.map((f) => f.text), []);
+  assert.deepEqual(parseDicomSrBuffer(file("1.3.6.1.4.1.68283.1.2")).findings.map((f) => f.text), [
+    "Comment text 1.3.6.1.4.1.68283.1.2",
+  ]);
+  assert.deepEqual(
+    parseDicomSrBuffer(file("2.25.167005870502236183675450677396692496664")).findings.map((f) => f.text),
+    ["Comment text 2.25.167005870502236183675450677396692496664"],
+  );
+});
+
+type Item = Record<string, unknown>;
+const seqOf = (n: Item) => (Array.isArray(n.ContentSequence) ? (n.ContentSequence as Item[]) : []);
+const conceptOf = (n: Item) => (n.ConceptNameCodeSequence as Item[] | undefined)?.[0]?.CodeValue;
+
+function measurementGroups(bytes: Uint8Array): Item[] {
+  const groups: Item[] = [];
+  const walk = (nodes: unknown) => {
+    for (const n of (Array.isArray(nodes) ? nodes : []) as Item[]) {
+      if (n.ValueType === "CONTAINER" && conceptOf(n) === "125007") groups.push(n);
+      walk(n.ContentSequence);
+    }
+  };
+  walk((parseDicomBuffer(bytes) as Item).ContentSequence);
+  return groups;
+}
+
+/** Graphic Data (0070,0022) of every SCOORD / SCOORD3D item, in file order, read straight from the Part 10 bytes. */
+function graphicData(bytes: Uint8Array): number[][] {
+  const out: number[][] = [];
+  for (let i = 132; i + 12 <= bytes.length; i++) {
+    if (bytes[i] === 0x70 && bytes[i + 1] === 0x00 && bytes[i + 2] === 0x22 && bytes[i + 3] === 0x00 && bytes[i + 4] === 0x4f && bytes[i + 5] === 0x46) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const length = view.getUint32(i + 8, true);
+      const values: number[] = [];
+      for (let o = 0; o + 4 <= length; o += 4) values.push(Math.round(view.getFloat32(i + 12 + o, true) * 1000) / 1000);
+      out.push(values);
+    }
+  }
+  return out;
+}
+
+const withMeasurement = (id: string, change: (m: Item) => void) =>
+  SAMPLE_CHEST_CT_REPORT.items.map((i) => {
+    if (i.itemID !== id) return i;
+    const text = JSON.parse(i.itemText) as Item;
+    change(text);
+    return { ...i, itemText: JSON.stringify(text) };
+  });
+
+const FOR_UID = "1.2.826.0.1.3680043.2.1125.1";
+
+test("mock export writes 2D image-pixel coordinates as SCOORD with SELECTED FROM the source image", async () => {
+  const built = await buildTid1500(SAMPLE_CHEST_CT_REPORT, { deterministicIds: true, now: fixed });
+  const groups = measurementGroups(built.bytes);
+  assert.equal(groups.length, 3);
+  const inferred = groups.map((g) => seqOf(g).flatMap((n) => seqOf(n).filter((c) => c.RelationshipType === "INFERRED FROM")));
+  // M1 lies on one image: one 2D SCOORD whose child selects that image.
+  assert.equal(inferred[0].length, 1);
+  assert.equal(inferred[0][0].ValueType, "SCOORD");
+  assert.equal(inferred[0][0].GraphicType, "POLYLINE");
+  const selected = seqOf(inferred[0][0]);
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0].RelationshipType, "SELECTED FROM");
+  assert.equal(selected[0].ValueType, "IMAGE");
+  // The Graphic Data holds the stored pixel [column, row] points, not patient coordinates.
+  assert.deepEqual(graphicData(built.bytes), [[318.5, 142, 336.2, 143.1]]);
+  // No sibling source beside the NUM.
+  assert.ok(seqOf(groups[0]).every((n) => n.RelationshipType !== "INFERRED FROM" && conceptOf(n) !== "121112"));
+  // M2 and M3 have a source image and no shape: the image reference alone.
+  for (const s of inferred.slice(1)) {
+    assert.equal(s.length, 1);
+    assert.equal(s[0].ValueType, "IMAGE");
+  }
+  const parsed = parseDicomSrBuffer(built.bytes);
+  assert.equal(parsed.measurements.length, 3);
+  assert.ok(parsed.measurements.every((m) => !!m.sopUid), "parser reads the source image through the 2D SCOORD");
+});
+
+test("mock export writes SCOORD3D from 3D patient coordinates when the measurement is not on one image", async () => {
+  // 3D patient geometry with its own Frame of Reference UID and no source image.
+  const items = withMeasurement("m-rul-nodule", (m) => {
+    delete m.sopUid;
+    m.srGeometry = { kind: "patient", graphicType: "POLYLINE", points: m.coordinates, frameOfReferenceUid: FOR_UID };
+  });
+  const built = await buildTid1500({ ...SAMPLE_CHEST_CT_REPORT, items }, { deterministicIds: true, now: fixed });
+  const inferred: string[] = [];
+  for (const g of measurementGroups(built.bytes)) for (const n of seqOf(g)) for (const c of seqOf(n)) if (c.RelationshipType === "INFERRED FROM") inferred.push(String(c.ValueType));
+  assert.deepEqual(inferred, ["SCOORD3D", "IMAGE", "IMAGE"]);
+  assert.deepEqual(graphicData(built.bytes), [[-42.5, 18, -112, -30.1, 18, -112]]);
+  assert.equal(parseDicomSrBuffer(built.bytes).measurements.length, 3);
+
+  // Legacy 3D patient-space handles without srGeometry use the metadata Frame of Reference UID.
+  const legacy = withMeasurement("m-rul-nodule", (m) => {
+    delete m.sopUid;
+    delete m.srGeometry;
+  });
+  const legacyBuilt = await buildTid1500({ ...SAMPLE_CHEST_CT_REPORT, items: legacy }, { deterministicIds: true, now: fixed, metadata: { frameOfReferenceUid: FOR_UID } });
+  assert.deepEqual(graphicData(legacyBuilt.bytes), [[-42.5, 18, -112, -30.1, 18, -112]]);
+});
+
+test("SCOORD3D with a referenced image writes that image beside it as Source of Measurement", async () => {
+  const items = withMeasurement("m-rul-nodule", (m) => {
+    m.srGeometry = { kind: "patient", graphicType: "POLYLINE", points: m.coordinates, frameOfReferenceUid: FOR_UID };
+  });
+  const built = await buildTid1500({ ...SAMPLE_CHEST_CT_REPORT, items }, { deterministicIds: true, now: fixed });
+  const [m1] = measurementGroups(built.bytes);
+  const siblings = seqOf(m1).filter((n) => n.ValueType === "IMAGE");
+  assert.equal(siblings.length, 1);
+  assert.equal(siblings[0].RelationshipType, "CONTAINS");
+  assert.equal(conceptOf(siblings[0]), "121112");
+  const num = seqOf(m1).find((n) => n.ValueType === "NUM")!;
+  const sources = seqOf(num).filter((c) => c.RelationshipType === "INFERRED FROM");
+  assert.deepEqual(sources.map((s) => s.ValueType), ["SCOORD3D"]);
+  assert.ok(Buffer.from(built.bytes).includes(Buffer.from(FOR_UID)), "SCOORD3D carries the Frame of Reference UID");
+});
+
+test("a measurement with an image and no usable shape or Frame of Reference is written as the image reference", async () => {
+  // Image geometry whose points are 3D patient coordinates is not a valid 2D shape.
+  const items = withMeasurement("m-rul-nodule", (m) => {
+    m.srGeometry = { kind: "image", graphicType: "POLYLINE", points: m.coordinates };
+    delete m.coordinates;
+  });
+  const built = await buildTid1500({ ...SAMPLE_CHEST_CT_REPORT, items }, { deterministicIds: true, now: fixed });
+  const [m1] = measurementGroups(built.bytes);
+  const num = seqOf(m1).find((n) => n.ValueType === "NUM")!;
+  assert.deepEqual(seqOf(num).filter((c) => c.RelationshipType === "INFERRED FROM").map((s) => s.ValueType), ["IMAGE"]);
+  assert.deepEqual(graphicData(built.bytes), []);
+});

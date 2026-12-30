@@ -2,7 +2,11 @@
  * Report Data model and synthetic (PHI-free) sample reports for the DICOM SR demos.
  *
  * Item shapes follow the Report Data items used by Reporting:
- *   Measurement  itemText is JSON { name, value, unit, location?, studyUid?, seriesUid?, sopUid?, frame?, trackingId?, trackingUid? }
+ *   Measurement  itemText is JSON { name, value, unit, location?, studyUid?, seriesUid?, sopUid?, frame?, trackingId?, trackingUid?,
+ *                srGeometry?, coordinates? }
+ *                srGeometry is explicit typed geometry: kind "image" holds 2D image-pixel points [column, row] on the
+ *                referenced image, kind "patient" holds 3D points [x, y, z] in a Frame of Reference, and kind "reference"
+ *                has no shape. coordinates holds legacy 3D patient-space tool handles.
  *   Finding      itemText is the finding sentence; links[] holds finding-measurement links
  *                { linkId, measurementItemId, state: "linked" | "suggested" | "rejected", method }
  *   Impression / Recommendation / PriorReport  itemText is plain text
@@ -24,6 +28,16 @@ import {
   writeSrFile,
   type SrNode,
 } from "./dicomWriter.ts";
+import {
+  addMeasurementSources,
+  readLegacyCoordinates,
+  readStoredGeometry,
+  resolveImage,
+  resolveSource,
+  type PatientPoint,
+  type ParsedGeometry,
+  type StoredGeometry,
+} from "./srGeometry.ts";
 
 export type LinkState = "linked" | "suggested" | "rejected";
 
@@ -56,7 +70,10 @@ export interface MeasurementPayload {
   frame?: number;
   trackingId?: string;
   trackingUid?: string;
-  coordinates?: number[][];
+  /** Legacy 3D patient-space tool handles. */
+  coordinates?: PatientPoint[];
+  /** Explicit geometry: 2D image-pixel points on one image, 3D points in a Frame of Reference, or a reference only. */
+  srGeometry?: StoredGeometry;
 }
 
 export interface SampleReport {
@@ -74,7 +91,9 @@ export interface SampleReport {
   letterText: string;
 }
 
-export function measurementOf(item: ReportDataItem): MeasurementPayload {
+export type ParsedMeasurement = Omit<MeasurementPayload, "srGeometry"> & { srGeometry?: ParsedGeometry };
+
+export function measurementOf(item: ReportDataItem): ParsedMeasurement {
   try {
     const parsed = JSON.parse(item.itemText) as Record<string, unknown>;
     const s = (k: string) => (typeof parsed[k] === "string" ? (parsed[k] as string) : undefined);
@@ -90,14 +109,15 @@ export function measurementOf(item: ReportDataItem): MeasurementPayload {
       frame: typeof parsed.frame === "number" ? parsed.frame : undefined,
       trackingId: s("trackingId"),
       trackingUid: s("trackingUid"),
-      coordinates: Array.isArray(parsed.coordinates) ? (parsed.coordinates as number[][]) : undefined,
+      coordinates: readLegacyCoordinates(parsed.coordinates),
+      srGeometry: readStoredGeometry(parsed.srGeometry),
     };
   } catch {
     return { name: item.itemText, value: "", unit: "" };
   }
 }
 
-export function measurementLabel(m: MeasurementPayload): string {
+export function measurementLabel(m: Pick<MeasurementPayload, "name" | "value" | "unit">): string {
   const qty = m.unit ? m.value + " " + m.unit : m.value;
   return (m.name + (qty ? ": " + qty : "")).trim();
 }
@@ -140,6 +160,16 @@ export const SAMPLE_CHEST_CT_REPORT: SampleReport = {
       sopUid: SYN_IMAGE_CHEST_42,
       frame: 42,
       trackingId: "M1",
+      // 2D image-pixel points [column, row] on the referenced CT image (512 x 512, about 0.7 mm pixels).
+      srGeometry: {
+        kind: "image",
+        graphicType: "POLYLINE",
+        points: [
+          [318.5, 142.0],
+          [336.2, 143.1],
+        ],
+      },
+      // Legacy 3D patient-space handles (mm) of the same line, used only when the measurement is not on one image.
       coordinates: [
         [-42.5, 18.0, -112.0],
         [-30.1, 18.0, -112.0],
@@ -236,6 +266,8 @@ export interface ExportMetadata {
   patientId?: string;
   studyDescription?: string;
   frameOfReferenceUid?: string;
+  /** Referenced SOP Instance UID to its own Frame of Reference UID. */
+  frameOfReferenceUids?: Record<string, string>;
 }
 
 export interface BuiltSr {
@@ -270,7 +302,7 @@ function ucum(unit: string): readonly [string, string, string] {
   return [u, "UCUM", u];
 }
 
-function conceptFor(m: MeasurementPayload): readonly [string, string, string] {
+function conceptFor(m: Pick<MeasurementPayload, "type" | "name">): readonly [string, string, string] {
   const t = (m.type ?? "").toLowerCase() + " " + m.name.toLowerCase();
   if (/area/.test(t)) return ["42798000", "SCT", "Area"];
   if (/volume/.test(t)) return ["118565006", "SCT", "Volume"];
@@ -283,7 +315,7 @@ export interface BuildOptions {
   metadata?: ExportMetadata;
   /** Fixed timestamp for deterministic sample files. */
   now?: Date;
-  /** Deterministic SOP/Series UIDs (sample fixtures). Otherwise random 2.25.* UIDs like the API. */
+  /** Deterministic SOP/Series UIDs (sample fixtures). Otherwise random 1.3.6.1.4.1.68283.1.3.N UIDs like the API. */
   deterministicIds?: boolean;
 }
 
@@ -325,7 +357,10 @@ export async function buildTid1500(report: SampleReport, opts: BuildOptions = {}
     const f = frame && frame > 0 ? frame : undefined;
     if (!refs.some((r) => r.sop === sop && r.frame === f)) refs.push({ sop: sop!.trim(), frame: f });
   };
-  parsed.forEach((p) => addRef(p.m.sopUid, p.m.frame));
+  const imageByMeasurement = parsed.map((p) => resolveImage(p.m));
+  imageByMeasurement.forEach((img) => {
+    if (img) addRef(img.sopInstanceUid, img.frame);
+  });
   if (refs.length) {
     content.push({
       kind: "container",
@@ -356,22 +391,23 @@ export async function buildTid1500(report: SampleReport, opts: BuildOptions = {}
       const linked = findingByMeasurement.get(item.itemID);
       if (linked && linked.trim()) {
         linkCount += 1;
-        children.push({ kind: "text", rel: "CONTAINS", concept: ["121071", "DCM", "Finding"], text: linked.trim() });
+        children.push({ kind: "text", rel: "CONTAINS", concept: ["121106", "DCM", "Comment"], text: linked.trim() });
       } else if (m.location) {
-        children.push({ kind: "text", rel: "CONTAINS", concept: ["121071", "DCM", "Finding"], text: m.name + " (" + m.location + ")" });
+        children.push({ kind: "text", rel: "CONTAINS", concept: ["121106", "DCM", "Comment"], text: m.name + " (" + m.location + ")" });
       }
-      const inferred: SrNode[] = [];
-      if (m.coordinates?.length) {
-        inferred.push({ kind: "scoord3d", rel: "INFERRED FROM", points: m.coordinates, frameOfReferenceUid: isValidDicomUid(meta.frameOfReferenceUid) ? meta.frameOfReferenceUid : undefined });
-      }
-      if (isValidDicomUid(m.sopUid)) {
-        inferred.push({ kind: "image", rel: "INFERRED FROM", sopClassUid: CT_IMAGE_STORAGE_SOP_CLASS, sopInstanceUid: m.sopUid!.trim(), frame: m.frame });
-      }
+      // One inference source: 2D SCOORD with SELECTED FROM the source image when the measurement lies on one image,
+      // otherwise SCOORD3D when a Frame of Reference UID is known, otherwise the image reference. SCOORD3D has no image
+      // child, so a referenced image is then written beside it in the group as Source of Measurement.
+      const source = resolveSource(m, imageByMeasurement[i], meta);
       const num = /-?\d+(?:[.,]\d+)?/.exec(m.value)?.[0]?.replace(",", ".");
       if (num !== undefined) {
-        children.push({ kind: "num", rel: "CONTAINS", concept: conceptFor(m), value: num, unit: ucum(m.unit), children: inferred });
+        addMeasurementSources(children, source, {
+          attach: (inferred) => children.push({ kind: "num", rel: "CONTAINS", concept: conceptFor(m), value: num, unit: ucum(m.unit), children: inferred }),
+        });
       } else {
-        children.push({ kind: "text", rel: "CONTAINS", concept: ["121106", "DCM", "Comment"], text: m.value ? m.name + ": " + m.value + " " + m.unit : m.name, children: inferred });
+        addMeasurementSources(children, source, {
+          label: { kind: "text", rel: "CONTAINS", concept: ["121106", "DCM", "Comment"], text: m.value ? m.name + ": " + m.value + " " + m.unit : m.name },
+        });
       }
       groups.push({ kind: "container", rel: "CONTAINS", concept: ["125007", "DCM", "Measurement Group"], children });
     }
@@ -380,7 +416,7 @@ export async function buildTid1500(report: SampleReport, opts: BuildOptions = {}
 
   // Qualitative Evaluations
   const qual: SrNode[] = [];
-  for (const f of findings) if (f.itemText.trim()) qual.push({ kind: "text", rel: "CONTAINS", concept: ["121071", "DCM", "Finding"], text: f.itemText.trim() });
+  for (const f of findings) if (f.itemText.trim()) qual.push({ kind: "text", rel: "CONTAINS", concept: ["121106", "DCM", "Comment"], text: f.itemText.trim() });
   for (const f of items.filter((i) => i.itemType === "Impression")) if (f.itemText.trim()) qual.push({ kind: "text", rel: "CONTAINS", concept: ["121073", "DCM", "Impression"], text: f.itemText.trim() });
   for (const f of items.filter((i) => i.itemType === "Recommendation")) if (f.itemText.trim()) qual.push({ kind: "text", rel: "CONTAINS", concept: ["121075", "DCM", "Recommendation"], text: f.itemText.trim() });
   if (report.letterText.trim()) qual.push({ kind: "text", rel: "CONTAINS", concept: ["121070", "DCM", "Findings"], text: report.letterText.trim() });
@@ -440,6 +476,8 @@ function treeOf(title: readonly [string, string, string], content: SrNode[]): Sr
         return { label: n.concept[2], kind: "NUM", value: n.value + " " + n.unit[2], children: n.children?.map(conv) };
       case "image":
         return { label: "Image reference", kind: "IMAGE", value: n.sopInstanceUid + (n.frame ? " (frame " + n.frame + ")" : "") };
+      case "scoord":
+        return { label: "Coordinates", kind: "SCOORD", value: n.points.map((p) => "(" + p.join(", ") + ")").join(" → "), children: n.children?.map(conv) };
       case "scoord3d":
         return { label: "Coordinates", kind: "SCOORD3D", value: n.points.map((p) => "(" + p.join(", ") + ")").join(" → ") };
     }

@@ -627,7 +627,49 @@ function detectTemplate(dataset: Record<string, unknown>, contentSeq: Record<str
   return null;
 }
 
+// ---- Finding text written as Comment ---------------------------------------------------------
+
+/**
+ * Device Observer UIDs of DICOM SR files exported by Hartren Reporting: the current UID under the
+ * registered Hartren OID root, and the earlier 2.25 UID written before that root.
+ */
+const HARTREN_DEVICE_OBSERVER_UIDS: ReadonlySet<string> = new Set([
+  "1.3.6.1.4.1.68283.1.2",
+  "2.25.167005870502236183675450677396692496664",
+]);
+
+/**
+ * True when the SR was exported by Hartren Reporting, which writes free-text findings as Comment (121106, DCM).
+ * Other producers use Comment for labels, so their comments are not read as findings.
+ */
+function writesFindingsAsComments(root: Record<string, unknown>[]): boolean {
+  return root.some(
+    (n) =>
+      firstString(getField(n, "ValueType", "0040A040")).toUpperCase() === "UIDREF" &&
+      readCodeSequence(n, "ConceptNameCodeSequence", "0040A043")?.value === "121012" &&
+      HARTREN_DEVICE_OBSERVER_UIDS.has(firstString(getField(n, "UID", "0040A124")).trim()),
+  );
+}
+
+const isComment = (node: Record<string, unknown>): boolean =>
+  firstString(getField(node, "ValueType", "0040A040")).toUpperCase() === "TEXT" &&
+  readCodeSequence(node, "ConceptNameCodeSequence", "0040A043")?.value === "121106";
+
+/** Comment items of a measurement group that hold finding text. Without a NUM, the last Comment is the measurement itself. */
+function findingComments(group: Record<string, unknown>[]): Set<Record<string, unknown>> {
+  const comments = group.filter(isComment);
+  const hasNum = group.some((n) => firstString(getField(n, "ValueType", "0040A040")).toUpperCase() === "NUM");
+  if (!hasNum) comments.pop();
+  return new Set(comments);
+}
+
+interface DocContext {
+  findingsAsComments: boolean;
+}
+
 interface GroupContext {
+  doc?: DocContext;
+  inMeasurementGroup?: boolean;
   trackingId?: string;
   trackingUid?: string;
   finding?: string;
@@ -701,6 +743,9 @@ function extractTid1500(
     }
   }
 
+  const groupComments =
+    localCtx.inMeasurementGroup && localCtx.doc?.findingsAsComments ? findingComments(nodes) : undefined;
+
   for (const node of nodes) {
     const vt = firstString(getField(node, "ValueType", "0040A040")).toUpperCase();
     const concept = readCodeSequence(node, "ConceptNameCodeSequence", "0040A043");
@@ -710,8 +755,8 @@ function extractTid1500(
       const isMeasGroup = isCodeMatch(concept, MEASUREMENT_GROUP_CODES, /^measurement group$/i);
       const isQualitative = isCodeMatch(concept, QUALITATIVE_CONTAINER_CODES, /^qualitative evaluations$/i);
       const nextCtx: GroupContext = isMeasGroup
-        ? { inQualitative: false }
-        : { ...localCtx, inQualitative: localCtx.inQualitative || isQualitative };
+        ? { doc: localCtx.doc, inMeasurementGroup: true, inQualitative: false }
+        : { ...localCtx, inMeasurementGroup: false, inQualitative: localCtx.inQualitative || isQualitative };
       if (children.length > 0) {
         extractTid1500(children, studyUid, seriesUid, measurements, findings, sections, nextCtx);
       }
@@ -750,9 +795,11 @@ function extractTid1500(
       if (isCodeMatch(concept, TRACKING_ID_CODES, /^tracking identifier$/i)) continue;
       const text = firstString(getField(node, "TextValue", "0040A160"));
       if (!text) continue;
-      const isNarrative = isCodeMatch(concept, NARRATIVE_FINDING_CODES, /finding|impression|conclusion/i);
+      const isFindingComment =
+        !!groupComments?.has(node) || (!!localCtx.inQualitative && !!localCtx.doc?.findingsAsComments && isComment(node));
+      const isNarrative = isFindingComment || isCodeMatch(concept, NARRATIVE_FINDING_CODES, /finding|impression|conclusion/i);
       if (localCtx.inQualitative || isNarrative) {
-        const heading = concept?.meaning || "Finding";
+        const heading = isFindingComment ? "Finding" : concept?.meaning || "Finding";
         const formatted =
           localCtx.findingSite && !text.toLowerCase().includes(localCtx.findingSite.toLowerCase())
             ? `${localCtx.findingSite}: ${text}`
@@ -915,7 +962,9 @@ export function parseDicomSrDataset(input: unknown): ParsedDicomSr {
   const sections: DicomSrSection[] = [];
 
   if (template === "TID1500") {
-    extractTid1500(contentSeq, studyInstanceUid, seriesInstanceUid, measurements, findings, sections);
+    extractTid1500(contentSeq, studyInstanceUid, seriesInstanceUid, measurements, findings, sections, {
+      doc: { findingsAsComments: writesFindingsAsComments(contentSeq) },
+    });
   } else {
     extractTid2000(contentSeq, sections, documentTitle || "Report");
   }
