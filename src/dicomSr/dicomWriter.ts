@@ -29,7 +29,7 @@ export const MANUFACTURER_MODEL_NAME = "Hartren Reporting";
 export const SOFTWARE_VERSION = "1.0";
 export const SANDBOX_WATERMARK_TEXT = "SANDBOX — NOT FOR CLINICAL USE";
 
-type Code = readonly [value: string, scheme: string, meaning: string];
+export type Code = readonly [value: string, scheme: string, meaning: string];
 
 export type SrNode =
   | { kind: "container"; rel: string; concept: Code; children: SrNode[] }
@@ -38,9 +38,9 @@ export type SrNode =
   | { kind: "uidref"; rel: string; concept: Code; uid: string }
   | { kind: "pname"; rel: string; concept: Code; name: string }
   | { kind: "num"; rel: string; concept: Code; value: string; unit: Code; children?: SrNode[] }
-  | { kind: "image"; rel: string; sopClassUid: string; sopInstanceUid: string; frame?: number }
-  | { kind: "scoord3d"; rel: string; points: readonly (readonly number[])[]; frameOfReferenceUid?: string }
-  | { kind: "scoord"; rel: string; points: readonly (readonly number[])[]; children?: SrNode[] };
+  | { kind: "image"; rel: string; sopClassUid: string; sopInstanceUid: string; frame?: number; concept?: Code }
+  | { kind: "scoord3d"; rel: string; graphicType: string; concept?: Code; points: readonly (readonly [x: number, y: number, z: number])[]; frameOfReferenceUid?: string }
+  | { kind: "scoord"; rel: string; graphicType: string; concept?: Code; points: readonly (readonly [column: number, row: number])[]; children?: SrNode[] };
 
 interface El {
   group: number;
@@ -158,15 +158,19 @@ function encodeNode(node: SrNode): El[] {
         str(0x0008, 0x1155, "UI", node.sopInstanceUid),
         ...(node.frame && node.frame > 0 ? [str(0x0008, 0x1160, "IS", String(node.frame))] : []),
       ];
-      return [str(0x0040, 0xa040, "CS", "IMAGE"), seq(0x0008, 0x1199, [ref]), rel];
+      return [str(0x0040, 0xa040, "CS", "IMAGE"), ...(node.concept ? [concept(node.concept)] : []), seq(0x0008, 0x1199, [ref]), rel];
     }
     case "scoord": {
       const floats = new Uint8Array(node.points.length * 2 * 4);
       const view = new DataView(floats.buffer);
-      node.points.forEach((p, i) => p.slice(0, 2).forEach((v, j) => view.setFloat32((i * 2 + j) * 4, v, true)));
+      node.points.forEach(([column, row], i) => {
+        view.setFloat32(i * 2 * 4, column, true);
+        view.setFloat32((i * 2 + 1) * 4, row, true);
+      });
       return [
         str(0x0040, 0xa040, "CS", "SCOORD"),
-        str(0x0070, 0x0023, "CS", node.points.length === 1 ? "POINT" : "POLYLINE"),
+        ...(node.concept ? [concept(node.concept)] : []),
+        str(0x0070, 0x0023, "CS", node.graphicType),
         { group: 0x0070, element: 0x0022, vr: "OF", value: floats },
         rel,
         ...children(node.children),
@@ -175,10 +179,15 @@ function encodeNode(node: SrNode): El[] {
     case "scoord3d": {
       const floats = new Uint8Array(node.points.length * 3 * 4);
       const view = new DataView(floats.buffer);
-      node.points.forEach((p, i) => p.slice(0, 3).forEach((v, j) => view.setFloat32((i * 3 + j) * 4, v, true)));
+      node.points.forEach(([x, y, z], i) => {
+        view.setFloat32(i * 3 * 4, x, true);
+        view.setFloat32((i * 3 + 1) * 4, y, true);
+        view.setFloat32((i * 3 + 2) * 4, z, true);
+      });
       return [
         str(0x0040, 0xa040, "CS", "SCOORD3D"),
-        str(0x0070, 0x0023, "CS", node.points.length === 1 ? "POINT" : "POLYLINE"),
+        ...(node.concept ? [concept(node.concept)] : []),
+        str(0x0070, 0x0023, "CS", node.graphicType),
         { group: 0x0070, element: 0x0022, vr: "OF", value: floats },
         ...(node.frameOfReferenceUid ? [str(0x3006, 0x0024, "UI", node.frameOfReferenceUid)] : []),
         rel,
